@@ -1,7 +1,7 @@
 """Search and page access for every strategy, with one path check and one page numbering.
 
 The check covers paths that a model passes to the store. It does not contain generated code,
-which can open files itself: see `codegen_agent`.
+which can open files itself: see `program`.
 """
 
 import re

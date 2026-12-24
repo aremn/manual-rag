@@ -73,5 +73,5 @@ Tests use generated documents and a scripted model, so they run offline.
 
 - Scanned PDFs need OCR first.
 - Search is literal. A question whose wording never appears in the manual depends on the model guessing a synonym.
-- The codegen strategy runs generated Python in the same process, with no sandbox. It can read any file and environment variable, so use it only with trusted documents and questions.
+- The codegen strategy runs generated Python. It gets its own process with a time limit and without API keys, but that is not a sandbox: it still has your files and network. Use it only with trusted documents and questions.
 - Page scoring does not check the wording of the answer. A checked quote is real, but it may still not support the claim.

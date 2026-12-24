@@ -1,15 +1,12 @@
-"""Code generation strategy: the model writes a `solve` function that queries the store.
-
-The generated code runs in this process with no sandbox. Use trusted documents only.
-"""
+"""Code generation strategy: the model writes a `solve` function that queries the store."""
 
 import re
-import traceback
 
 from openai import OpenAI
 
 from .answer import NOT_FOUND, Answer
 from .documents import DocumentStore
+from .program import ProgramError, run_program
 from .tools import check_citations
 
 SYSTEM_PROMPT = f"""
@@ -53,15 +50,11 @@ def answer(
     for _ in range(max_steps):
         completion = client.chat.completions.create(model=model, messages=messages)
         text = completion.choices[0].message.content or ""
-        scope = {"search": store.search, "read": store.read}
         try:
-            exec(extract_code(text), scope)
-            result = Answer.model_validate(scope["solve"](question))
+            result = Answer.model_validate(run_program(extract_code(text), question, store))
             check_citations(result, store)
             return result
-        except Exception:  # Generated code can fail in any way; the traceback goes to the model.
+        except (ProgramError, ValueError) as error:  # ValueError: the answer is not acceptable
             messages.append({"role": "assistant", "content": text})
-            messages.append(
-                {"role": "user", "content": f"Fix this error:\n{traceback.format_exc()}"}
-            )
+            messages.append({"role": "user", "content": f"Fix this error:\n{error}"})
     return Answer(answer=NOT_FOUND, citations=[])

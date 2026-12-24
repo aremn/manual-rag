@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from manual_rag import codegen_agent, react_agent, structured_agent
 from manual_rag.answer import NOT_FOUND, Answer, Citation
 from manual_rag.documents import DocumentStore
+from manual_rag.program import ProgramError, run_program
 from manual_rag.tools import ReadPages, Search, run_tool
 
 ANSWER = {
@@ -92,6 +93,17 @@ def solve(question):
     result = codegen_agent.answer("?", store, client=client, model="test")
     assert result.citations[0].page == 2
     assert "NameError" in client.requests[1][-1]["content"]
+
+
+def test_generated_code_does_not_see_the_api_key(store, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "secret")
+    code = "import os\ndef solve(question):\n    print('noise')\n    return dict(os.environ)"
+    assert "OPENAI_API_KEY" not in run_program(code, "?", store)
+
+
+def test_generated_code_that_never_ends_is_stopped(store):
+    with pytest.raises(ProgramError, match="stopped after 2 s"):
+        run_program("while True: pass", "?", store, timeout_seconds=2)
 
 
 def test_requests_the_store_cannot_serve_go_back_to_the_model(store):
