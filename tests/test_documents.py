@@ -141,3 +141,5 @@ def test_an_empty_cell_keeps_the_next_ones_in_their_columns(tmp_path):
     workbook.save(tmp_path / "a.xlsx")
     [page] = DocumentStore(tmp_path).read("a.xlsx", 1)
     assert page.text.splitlines()[1] == "A320\t\t250"
+    [match] = DocumentStore(tmp_path).search("A320")
+    assert match.snippet.endswith("A320\t\t250")

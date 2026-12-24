@@ -76,7 +76,8 @@ class DocumentStore:
                 if not found:
                     continue
                 start = max(0, found.start() - context)
-                snippet = " ".join(page.text[start : found.end() + context].split())
+                # Tabs stay: an empty cell must not move a value to another column.
+                snippet = re.sub(r"[^\S\t]+", " ", page.text[start : found.end() + context]).strip()
                 matches.append(Match(name, page.number, snippet))
                 if len(matches) == limit:
                     return matches
