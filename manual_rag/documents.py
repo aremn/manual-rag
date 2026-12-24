@@ -1,10 +1,11 @@
-"""The only module that touches the file system.
+"""Search and page access for every strategy, with one path check and one page numbering.
 
-Every strategy (ReAct, structured output, code generation) searches and reads through
-`DocumentStore`, so path confinement and page numbering are the same for all of them.
+The check covers paths that a model passes to the store. It does not contain generated code,
+which can open files itself: see `codegen_agent`.
 """
 
 import re
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,11 +42,11 @@ class DocumentStore:
         return [
             path.relative_to(self.root).as_posix()
             for path in sorted(self.root.rglob("*"))
-            if path.is_file() and path.suffix.lower() in SUFFIXES
+            if self._is_document(path.resolve())
         ]
 
     def search(
-        self, query: str, *, regex: bool = False, limit: int = 20, context: int = 180
+        self, query: str, limit: int = 20, *, regex: bool = False, context: int = 180
     ) -> list[Match]:
         """Return at most one match per page, in document order."""
         if not query.strip():
@@ -79,9 +80,16 @@ class DocumentStore:
         resolved = (self.root / path).resolve()
         if not resolved.is_relative_to(self.root):
             raise DocumentAccessError(f"Path is outside the document root: {path}")
-        if not resolved.is_file() or resolved.suffix.lower() not in SUFFIXES:
+        if not self._is_document(resolved):
             raise DocumentAccessError(f"Not a readable document: {path}")
         return resolved
+
+    def _is_document(self, resolved: Path) -> bool:
+        return (
+            resolved.is_relative_to(self.root)
+            and resolved.is_file()
+            and resolved.suffix.lower() in SUFFIXES
+        )
 
     def _load(self, path: Path) -> tuple[Page, ...]:
         if path not in self._pages:
@@ -99,14 +107,11 @@ def _extract(path: Path) -> list[str]:
     if suffix == ".docx":
         from docx import Document
 
-        return ["\n".join(p.text for p in Document(str(path)).paragraphs)]
+        return ["\n".join(_blocks(Document(str(path))))]
     if suffix == ".pptx":
         from pptx import Presentation
 
-        return [
-            "\n".join(shape.text for shape in slide.shapes if shape.has_text_frame)
-            for slide in Presentation(str(path)).slides
-        ]
+        return ["\n".join(_shape_texts(slide.shapes)) for slide in Presentation(str(path)).slides]
     if suffix == ".xlsx":
         from openpyxl import load_workbook
 
@@ -122,3 +127,25 @@ def _extract(path: Path) -> list[str]:
         finally:
             workbook.close()
     return [path.read_text(encoding="utf-8")]
+
+
+def _blocks(document) -> Iterator[str]:
+    """Paragraphs and tables in reading order."""
+    from docx.table import Table
+
+    for block in document.iter_inner_content():
+        yield _table_text(block) if isinstance(block, Table) else block.text
+
+
+def _shape_texts(shapes: Iterable) -> Iterator[str]:
+    for shape in shapes:
+        if hasattr(shape, "shapes"):  # a group
+            yield from _shape_texts(shape.shapes)
+        elif shape.has_text_frame:
+            yield shape.text
+        elif getattr(shape, "has_table", False):
+            yield _table_text(shape.table)
+
+
+def _table_text(table) -> str:
+    return "\n".join("\t".join(cell.text for cell in row.cells) for row in table.rows)

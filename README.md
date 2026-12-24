@@ -29,7 +29,7 @@ flowchart LR
 ```
 
 - **Search instead of embeddings.** The model searches for short terms, reads the pages and tries synonyms. Page numbers come from the file, so there are no chunks to map back.
-- **One access layer.** All strategies use `DocumentStore`. It rejects paths outside the document folder, because the paths come from a model.
+- **One access layer.** All strategies use `DocumentStore`. It rejects paths outside the document folder, because the paths come from a model. Generated code can bypass it, see Limits.
 - **Errors go back to the model.** A bad path or page range is returned as a tool error the agent can correct, not replaced with a nearby page.
 
 ## Run
@@ -48,7 +48,7 @@ uv run manual-rag ask "When must fuel be checked?" --docs ./manuals
 uv run manual-rag eval questions.jsonl --docs ./manuals --strategy react
 ```
 
-Each line of `questions.jsonl` looks like `{"question": "...", "expected_pages": [12, 13]}`.
+Each line of `questions.jsonl` looks like `{"question": "...", "expected_pages": [12, 13]}`. With several documents, add `"path": "manual.pdf"`, so a page of the wrong document does not count.
 
 ```sh
 uv run pytest
@@ -60,5 +60,5 @@ Tests use generated documents and a scripted model, so they run offline.
 
 - Scanned PDFs need OCR first.
 - Search is literal. A question whose wording never appears in the manual depends on the model guessing a synonym.
-- The codegen strategy runs generated Python in the same process, with no sandbox. Use it only with trusted documents.
+- The codegen strategy runs generated Python in the same process, with no sandbox. It can read any file and environment variable, so use it only with trusted documents and questions.
 - Page scoring does not check the wording of the answer.

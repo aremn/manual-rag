@@ -54,3 +54,32 @@ def test_office_formats_have_citable_units(tmp_path):
     matches = DocumentStore(tmp_path).search("alpha")
 
     assert [(m.path, m.page) for m in matches] == [("a.docx", 1), ("b.pptx", 2), ("c.xlsx", 1)]
+
+
+def test_text_in_tables_and_groups_is_found(tmp_path):
+    document = Document()
+    document.add_paragraph("before")
+    document.add_table(rows=1, cols=2).cell(0, 1).text = "alpha limit"
+    document.add_paragraph("after")
+    document.save(str(tmp_path / "a.docx"))
+    slides = Presentation()
+    slide = slides.slides.add_slide(slides.slide_layouts[6])
+    table = slide.shapes.add_table(1, 1, 0, 0, 9999, 9999).table
+    table.cell(0, 0).text = "alpha in a table"
+    slide.shapes.add_group_shape().shapes.add_textbox(0, 0, 9, 9).text_frame.text = "grouped beta"
+    slides.save(str(tmp_path / "b.pptx"))
+    store = DocumentStore(tmp_path)
+
+    assert [match.path for match in store.search("alpha")] == ["a.docx", "b.pptx"]
+    assert store.search("grouped beta")
+    text = store.read("a.docx", 1)[0].text
+    assert text.index("before") < text.index("alpha") < text.index("after")
+
+
+def test_link_to_a_file_outside_does_not_break_the_search(store):
+    try:
+        (store.root / "alias.txt").symlink_to(store.root.parent / "private.txt")
+    except OSError:
+        pytest.skip("Windows needs a privilege to create links")
+    assert store.files() == ["manual.pdf"]
+    assert store.search("fuel")

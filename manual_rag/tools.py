@@ -4,7 +4,7 @@ import json
 from dataclasses import asdict
 from typing import Any
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .documents import DocumentAccessError, DocumentStore
 
@@ -13,6 +13,9 @@ MAX_PAGES_PER_READ = 5
 
 class ListDocuments(BaseModel):
     """List the available documents."""
+
+    # Without this, a broken search or read would pass as a request to list documents.
+    model_config = ConfigDict(extra="forbid")
 
 
 class Search(BaseModel):
@@ -41,7 +44,7 @@ def run_tool(tool: Tool, store: DocumentStore) -> str:
     """Run a tool. Bad requests are returned to the model as errors it can correct."""
     try:
         return json.dumps(_run(tool, store), ensure_ascii=False)
-    except DocumentAccessError as error:
+    except ValueError as error:  # includes DocumentAccessError
         return json.dumps({"error": str(error)}, ensure_ascii=False)
 
 

@@ -17,6 +17,7 @@ from .answer import Answer
 class Example(BaseModel):
     question: str
     expected_pages: set[int] = Field(min_length=1)
+    path: str | None = Field(default=None, description="Needed if there are several documents.")
 
 
 @dataclass(frozen=True)
@@ -43,7 +44,7 @@ class Metrics:
         }
 
 
-def score(rows: Iterable[tuple[set[int], Iterable[int]]]) -> Metrics:
+def score(rows: Iterable[tuple[set, Iterable]]) -> Metrics:
     """Micro-average over (expected, cited) pairs. Repeated citations of a page count once."""
     questions = correct = cited_total = expected_total = hit = 0
     for expected, cited in rows:
@@ -68,12 +69,17 @@ def evaluate(examples: list[Example], ask: Callable[[str], Answer], output: Path
     with output.open("w", encoding="utf-8") as file:
         for example in examples:
             result = ask(example.question)
-            cited = sorted({citation.page for citation in result.citations})
-            rows.append((example.expected_pages, cited))
+            if example.path is None:
+                expected = example.expected_pages
+                cited = {citation.page for citation in result.citations}
+            else:
+                expected = {(example.path, page) for page in example.expected_pages}
+                cited = {(citation.path, citation.page) for citation in result.citations}
+            rows.append((expected, cited))
             record = {
                 "question": example.question,
                 "expected_pages": sorted(example.expected_pages),
-                "cited_pages": cited,
+                "citations": [citation.model_dump() for citation in result.citations],
                 "answer": result.answer,
             }
             file.write(json.dumps(record, ensure_ascii=False) + "\n")

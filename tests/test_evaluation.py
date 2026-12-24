@@ -21,4 +21,10 @@ def test_evaluate_writes_every_prediction(tmp_path):
     result = Answer(answer="a", citations=[Citation(path="m.pdf", page=2, quote="q")])
     metrics = evaluate([Example(question="q", expected_pages={2})], lambda _: result, output)
     assert metrics.precision == metrics.recall == 1
-    assert json.loads(output.read_text(encoding="utf-8"))["cited_pages"] == [2]
+    assert json.loads(output.read_text(encoding="utf-8"))["citations"][0]["page"] == 2
+
+
+def test_same_page_of_another_document_is_wrong(tmp_path):
+    result = Answer(answer="a", citations=[Citation(path="b.pdf", page=2, quote="q")])
+    example = Example(question="q", expected_pages={2}, path="a.pdf")
+    assert evaluate([example], lambda _: result, tmp_path / "out.jsonl").precision == 0

@@ -1,9 +1,12 @@
 import json
 from types import SimpleNamespace
 
+import pytest
+from pydantic import ValidationError
+
 from manual_rag import codegen_agent, react_agent, structured_agent
 from manual_rag.answer import NOT_FOUND, Answer, Citation
-from manual_rag.tools import Search
+from manual_rag.tools import ReadPages, Search, run_tool
 
 ANSWER = {
     "answer": "Before departure.",
@@ -88,3 +91,14 @@ def solve(question):
     result = codegen_agent.answer("?", store, client=client, model="test")
     assert result.citations[0].page == 2
     assert "NameError" in client.requests[1][-1]["content"]
+
+
+def test_requests_the_store_cannot_serve_go_back_to_the_model(store):
+    for tool in (Search(query="  "), ReadPages(path="manual.pdf\0", start=1, end=1)):
+        assert "error" in json.loads(run_tool(tool, store))
+
+
+def test_broken_search_is_not_read_as_a_request_to_list_documents():
+    step = {"current_state": "", "remaining_steps": [], "action": {"query": "x"}}
+    with pytest.raises(ValidationError):
+        structured_agent.NextStep.model_validate(step)
