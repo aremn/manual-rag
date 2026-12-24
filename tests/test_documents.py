@@ -90,6 +90,7 @@ def test_phrase_is_found_across_a_line_break(tmp_path):
     store = DocumentStore(tmp_path)
     assert store.search("fuel policy")
     assert store.search("pre-flight")
+    assert store.search("preflight")
     assert not store.search("fuelpolicy")
 
 

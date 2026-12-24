@@ -51,12 +51,12 @@ class DocumentStore:
     ) -> list[Match]:
         """Return at most one match per page, in document order.
 
-        A phrase is found even if a line ends inside it.
+        A phrase is found even if a line ends inside it or inside a word of it. A hyphen in the
+        text does not matter: "inflight" finds "in-flight", "navigation" finds "naviga-tion".
         """
         if not query.strip():
             raise ValueError("Search query is empty")
-        phrase = r"[\s-]+".join(re.escape(word) for word in re.split(r"[\s-]+", query.strip()))
-        pattern = re.compile(query if regex else phrase, re.IGNORECASE)
+        pattern = re.compile(query if regex else _phrase(query.strip()), re.IGNORECASE)
         matches: list[Match] = []
         for name in self.files():
             for page in self._load(self._resolve(name)):
@@ -144,6 +144,11 @@ def _pdf_pages(path: Path) -> list[str]:
         texts = [page.get_textpage().get_text_bounded() for page in document]
     # PDFium marks a hyphen at the end of a line with a control character.
     return [text.replace("\x02", "-").replace("\xad", "-") for text in texts]
+
+
+def _phrase(query: str) -> str:
+    words = re.split(r"[\s-]+", query)
+    return r"[\s-]+".join(r"(?:-\s*)?".join(map(re.escape, word)) for word in words)
 
 
 def _letters_and_digits(text: str) -> str:

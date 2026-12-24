@@ -23,7 +23,7 @@ Anyone can repeat the comparison on a public manual, the 312-page FAA Instrument
 | Structured | 88.5% (23/26) | 88.5% (23/26) | 20 of 20 | 15 of 15 |
 | Codegen | 27.5% (14/51) | 53.8% (14/26) | 13 of 20 | 15 of 15 |
 
-[Evaluation](docs/evaluation.md) has the details and limits of both.
+Both were measured before search learned to find words split by a hyphen. [Evaluation](docs/evaluation.md) has the details and limits.
 
 ## How it works
 
@@ -39,7 +39,7 @@ flowchart LR
 ```
 
 - **Search instead of embeddings.** The model searches for short terms, reads the pages and tries synonyms. Page numbers come from the file, so there are no chunks to map back.
-- **Phrases survive line breaks.** In the FAA handbook, a plain text search for common two-word terms missed 8.5% of the pages, because the line ends inside the phrase.
+- **Phrases survive line breaks.** In the FAA handbook, a plain text search for common two-word terms missed 8.5% of the pages, because the line ends inside the phrase. Words split by a hyphen, such as "naviga-tion" or "in-flight", are found too.
 - **Quotes are checked.** An answer is accepted only if every quote is on the page it is cited from. Otherwise the model gets the error and corrects it.
 - **No citation, no answer.** Without a quote the only accepted answer is "Not found in the provided manuals." Before this rule, codegen answered 5 of the 15 questions above from the model's own knowledge.
 - **One access layer.** All strategies use `DocumentStore`. It rejects paths outside the document folder, because the paths come from a model. Generated code can bypass it, see Limits.
