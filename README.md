@@ -54,7 +54,7 @@ uv sync
 uv run manual-rag search "fuel policy" --docs ./manuals
 ```
 
-Search needs no API key. The commands below need `OPENAI_API_KEY`:
+Search needs no API key. The commands below need `OPENAI_API_KEY`. For Gemini or another model with an OpenAI-compatible API, also set `OPENAI_BASE_URL` and `MANUAL_RAG_MODEL`:
 
 ```sh
 uv run manual-rag ask "When must fuel be checked?" --docs ./manuals
