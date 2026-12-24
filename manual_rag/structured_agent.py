@@ -1,7 +1,7 @@
 """Structured strategy: every step is one parsed object holding a plan and the next action."""
 
 from openai import OpenAI
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from .answer import NOT_FOUND, Answer
 from .documents import DocumentStore
@@ -33,9 +33,13 @@ def answer(
         {"role": "user", "content": question},
     ]
     for _ in range(max_steps):
-        completion = client.chat.completions.parse(
-            model=model, messages=messages, response_format=NextStep
-        )
+        try:
+            completion = client.chat.completions.parse(
+                model=model, messages=messages, response_format=NextStep
+            )
+        except ValidationError as error:  # not every provider enforces the whole schema
+            messages.append({"role": "user", "content": f"Invalid step:\n{error}"})
+            continue
         message = completion.choices[0].message
         step = message.parsed
         if step is None:

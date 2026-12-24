@@ -1,7 +1,9 @@
 import json
 from types import SimpleNamespace
 
+import httpx
 import pytest
+from openai import OpenAI
 from pydantic import ValidationError
 
 from manual_rag import codegen_agent, react_agent, structured_agent
@@ -77,6 +79,24 @@ def test_structured_agent_executes_the_planned_action(store):
     result = structured_agent.answer("?", store, client=client, model="test")
     assert result.citations == [Citation(**ANSWER["citations"][0])]
     assert "manual.pdf" in client.requests[1][-1]["content"]
+
+
+def test_structured_agent_can_correct_an_invalid_step(store):
+    def reply(request):
+        requests.append(json.loads(request.content))
+        action = {"query": "x"} if len(requests) == 1 else ANSWER
+        step = {"current_state": "", "remaining_steps": [], "action": action}
+        message = {"role": "assistant", "content": json.dumps(step)}
+        choice = {"index": 0, "message": message, "finish_reason": "stop"}
+        body = {"id": "1", "object": "chat.completion", "created": 1, "model": "m"}
+        return httpx.Response(200, json={**body, "choices": [choice]})
+
+    requests = []
+    http = httpx.Client(transport=httpx.MockTransport(reply))
+    client = OpenAI(api_key="test", http_client=http)
+    result = structured_agent.answer("?", store, client=client, model="test")
+    assert result.citations[0].page == 2
+    assert "Invalid step" in requests[1]["messages"][-1]["content"]
 
 
 def test_codegen_retries_with_the_traceback(store):
