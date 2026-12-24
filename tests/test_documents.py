@@ -117,3 +117,27 @@ def test_quote_is_compared_without_layout(store):
     assert store.contains("manual.pdf", 2, "Fuel must be\nchecked \u201cbefore\u201d departure")
     assert not store.contains("manual.pdf", 3, "checked before departure")
     assert not store.contains("manual.pdf", 2, "...")
+
+
+def test_a_quote_with_another_number_is_not_accepted(tmp_path):
+    (tmp_path / "a.txt").write_text("Fuel: 1.5 kg at\n-11 C, \N{MINUS SIGN}20 C", encoding="utf-8")
+    store = DocumentStore(tmp_path)
+    for quote in ("fuel 1.5 kg", "1.5 kg at -11 C", "11 C, -20 C"):
+        assert store.contains("a.txt", 1, quote)
+    for quote in ("Fuel: 15 kg", "1.5 kg at 11 C"):
+        assert not store.contains("a.txt", 1, quote)
+
+
+def test_search_keeps_a_minus_inside_a_phrase(tmp_path):
+    (tmp_path / "a.txt").write_text("Temperature 11 C", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("Temperature\n-11 C", encoding="utf-8")
+    assert [m.path for m in DocumentStore(tmp_path).search("temperature -11 C")] == ["b.txt"]
+
+
+def test_an_empty_cell_keeps_the_next_ones_in_their_columns(tmp_path):
+    workbook = Workbook()
+    workbook.active.append(["Aircraft", "Minimum", "Maximum"])
+    workbook.active.append(["A320", None, 250])
+    workbook.save(tmp_path / "a.xlsx")
+    [page] = DocumentStore(tmp_path).read("a.xlsx", 1)
+    assert page.text.splitlines()[1] == "A320\t\t250"

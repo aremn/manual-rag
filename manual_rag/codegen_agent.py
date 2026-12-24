@@ -4,7 +4,7 @@ import re
 
 from openai import OpenAI
 
-from .answer import NOT_FOUND, Answer
+from .answer import NOT_FOUND, Answer, NoAnswerError
 from .documents import DocumentStore
 from .program import ProgramError, run_program
 from .tools import check_citations
@@ -58,4 +58,4 @@ def answer(
         except (ProgramError, ValueError) as error:  # ValueError: the answer is not acceptable
             messages.append({"role": "assistant", "content": text})
             messages.append({"role": "user", "content": f"Fix this error:\n{error}"})
-    return Answer(answer=NOT_FOUND, citations=[])
+    raise NoAnswerError

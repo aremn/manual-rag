@@ -1,6 +1,6 @@
 import json
 
-from manual_rag.answer import NOT_FOUND, Answer, Citation
+from manual_rag.answer import NOT_FOUND, Answer, Citation, NoAnswerError
 from manual_rag.evaluation import Example, evaluate, score
 
 
@@ -34,3 +34,17 @@ def test_questions_without_an_answer_are_scored_by_the_refusal():
     metrics = score([({1}, [1], "a"), (set(), [], NOT_FOUND), (set(), [7], "a guess")])
     assert (metrics.unanswerable, metrics.declined) == (2, 1)
     assert (metrics.questions, metrics.precision) == (1, 1)
+
+
+def test_a_failed_agent_did_not_refuse(tmp_path):
+    def ask(question):
+        raise NoAnswerError
+
+    metrics = evaluate([Example(question="q", expected_pages=set())], ask, tmp_path / "out.jsonl")
+    assert (metrics.unanswerable, metrics.declined) == (1, 0)
+
+
+def test_two_spellings_of_a_path_are_one_document(tmp_path):
+    result = Answer(answer="a", citations=[Citation(path="./a.pdf", page=2, quote="q")])
+    example = Example(question="q", expected_pages={2}, path="a.pdf")
+    assert evaluate([example], lambda _: result, tmp_path / "out.jsonl").precision == 1

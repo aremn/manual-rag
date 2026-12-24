@@ -3,7 +3,7 @@
 from openai import OpenAI
 from pydantic import BaseModel, Field, ValidationError
 
-from .answer import NOT_FOUND, Answer
+from .answer import Answer, NoAnswerError
 from .documents import DocumentStore
 from .tools import ListDocuments, ReadPages, Search, check_citations, run_tool
 
@@ -54,4 +54,4 @@ def answer(
             result = run_tool(step.action, store)
         messages.append({"role": "assistant", "content": step.model_dump_json()})
         messages.append({"role": "user", "content": f"Tool result:\n{result}"})
-    return Answer(answer=NOT_FOUND, citations=[])
+    raise NoAnswerError

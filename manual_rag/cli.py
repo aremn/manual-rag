@@ -1,12 +1,14 @@
 import argparse
 import json
 import os
+import sys
 from functools import partial
 from pathlib import Path
 
 from openai import OpenAI
 
 from . import codegen_agent, react_agent, structured_agent
+from .answer import NoAnswerError
 from .documents import DocumentStore
 from .evaluation import evaluate, load_examples
 
@@ -29,7 +31,7 @@ def main() -> None:
 
     evaluation = commands.add_parser("eval", help="Score a strategy on labelled questions.")
     evaluation.add_argument("questions", type=Path, help="JSONL: question, expected_pages.")
-    evaluation.add_argument("--out", type=Path, default=Path("outputs/predictions.jsonl"))
+    evaluation.add_argument("--out", type=Path, help="By default, a file in outputs/.")
 
     for command in (search, ask, evaluation):
         command.add_argument("--docs", type=Path, required=True)
@@ -47,10 +49,14 @@ def main() -> None:
 
     run = partial(STRATEGIES[args.strategy], store=store, client=OpenAI(), model=args.model)
     if args.command == "ask":
-        result = run(args.question)
+        try:
+            result = run(args.question)
+        except NoAnswerError as error:
+            sys.exit(str(error))
         print(result.answer)
         for citation in result.citations:
             print(f"- {citation.path}, page {citation.page}: {citation.quote}")
     else:
-        metrics = evaluate(load_examples(args.questions), run, args.out)
+        out = args.out or Path("outputs", f"{args.questions.stem}-{args.strategy}.jsonl")
+        metrics = evaluate(load_examples(args.questions), run, out)
         print(json.dumps(metrics.summary(), indent=2))

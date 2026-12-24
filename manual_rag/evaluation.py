@@ -5,13 +5,14 @@ checked exactly: whether the cited pages are the labelled ones.
 """
 
 import json
+import posixpath
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from .answer import NOT_FOUND, Answer
+from .answer import NOT_FOUND, Answer, NoAnswerError
 
 
 class Example(BaseModel):
@@ -77,13 +78,21 @@ def evaluate(examples: list[Example], ask: Callable[[str], Answer], output: Path
     rows = []
     with output.open("w", encoding="utf-8") as file:
         for example in examples:
-            result = ask(example.question)
+            try:
+                result = ask(example.question)
+            except NoAnswerError:  # neither an answer nor a refusal
+                result = Answer(answer="", citations=[])
             if example.path is None:
                 expected = example.expected_pages
                 cited = {citation.page for citation in result.citations}
             else:
-                expected = {(example.path, page) for page in example.expected_pages}
-                cited = {(citation.path, citation.page) for citation in result.citations}
+                expected = {
+                    (posixpath.normpath(example.path), page) for page in example.expected_pages
+                }
+                cited = {
+                    (posixpath.normpath(citation.path), citation.page)
+                    for citation in result.citations
+                }
             rows.append((expected, cited, result.answer))
             record = {
                 "question": example.question,

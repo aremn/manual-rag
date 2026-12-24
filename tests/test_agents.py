@@ -7,7 +7,7 @@ from openai import OpenAI
 from pydantic import ValidationError
 
 from manual_rag import codegen_agent, react_agent, structured_agent
-from manual_rag.answer import NOT_FOUND, Answer, Citation
+from manual_rag.answer import NOT_FOUND, Answer, Citation, NoAnswerError
 from manual_rag.documents import DocumentStore, UnreadableDocumentError
 from manual_rag.program import ProgramError, run_program
 from manual_rag.tools import ReadPages, Search, run_tool
@@ -64,8 +64,8 @@ def test_react_recovers_from_invalid_calls_and_stops_at_the_limit(store):
         tool_call("read_pages", {"path": "manual.pdf"}),
         tool_call("unknown", {}),
     )
-    result = react_agent.answer("?", store, client=client, model="test", max_steps=3)
-    assert result.answer == NOT_FOUND
+    with pytest.raises(NoAnswerError):
+        react_agent.answer("?", store, client=client, model="test", max_steps=3)
     assert "Invalid answer" in client.requests[1][-1]["content"]
     assert "error" in client.requests[2][-1]["content"]
 

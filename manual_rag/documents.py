@@ -93,9 +93,9 @@ class DocumentStore:
         return list(pages[start - 1 : end])
 
     def contains(self, path: str, page: int, quote: str) -> bool:
-        """Compares letters and digits only: line breaks and quotation marks are often retyped."""
-        wanted = _letters_and_digits(quote)
-        return bool(wanted) and wanted in _letters_and_digits(self.read(path, page)[0].text)
+        """Compares words and numbers only: line breaks and quotation marks are often retyped."""
+        wanted = _words_and_numbers(quote)
+        return bool(wanted) and wanted in _words_and_numbers(self.read(path, page)[0].text)
 
     def _resolve(self, path: str) -> Path:
         # Paths come from a model. resolve() also follows symlinks and "..".
@@ -143,7 +143,8 @@ def _extract(path: Path) -> list[str]:
         try:
             return [
                 "\n".join(
-                    "\t".join(str(value) for value in row if value is not None)
+                    # Empty cells stay, or a value would move under the header of another column.
+                    "\t".join("" if value is None else str(value) for value in row).rstrip("\t")
                     for row in sheet.iter_rows(values_only=True)
                 )
                 for sheet in workbook.worksheets
@@ -164,14 +165,14 @@ def _pdf_pages(path: Path) -> list[str]:
 
 def _phrase(query: str) -> str:
     # Only between words: the hyphen of "-11" or "OM-" is part of the word.
-    words = re.split(r"(?<=[^\s-])[\s-]+(?=[^\s-])", query)
+    words = re.split(r"(?<=[^\s-])(?:\s+(?=-\d)|[\s-]+(?=[^\s-]))", query)
     return r"[\s-]+".join(r"(?:-\s*)?".join(map(re.escape, word)) for word in words)
 
 
-def _letters_and_digits(text: str) -> str:
-    return "".join(
-        char for char in unicodedata.normalize("NFKC", text).casefold() if char.isalnum()
-    )
+def _words_and_numbers(text: str) -> str:
+    """Letters, digits, and the point and the minus that change a number: 1.5 is not 15."""
+    text = unicodedata.normalize("NFKC", text).casefold().replace("\N{MINUS SIGN}", "-")
+    return "".join(re.findall(r"[^\W_]|(?<=\d)[.,](?=\d)|(?<![\w-])-(?=\d)", text))
 
 
 def _blocks(document) -> Iterator[str]:

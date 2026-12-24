@@ -2,7 +2,7 @@
 
 from openai import OpenAI, pydantic_function_tool
 
-from .answer import NOT_FOUND, Answer
+from .answer import Answer, NoAnswerError
 from .documents import DocumentStore
 from .tools import TOOLS, check_citations, run_named_tool
 
@@ -92,4 +92,4 @@ def answer(
             else:
                 result = run_named_tool(call.function.name, call.function.arguments, store)
             messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
-    return Answer(answer=NOT_FOUND, citations=[])
+    raise NoAnswerError
