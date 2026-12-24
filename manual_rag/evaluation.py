@@ -1,83 +1,81 @@
+"""Page-level retrieval metrics.
+
+Free-text answers rarely match a reference word for word, so the evaluation scores what can be
+checked exactly: whether the cited pages are the labelled ones.
+"""
+
 import json
-import os
-from collections.abc import Iterable
-from typing import Any
+from collections.abc import Callable, Iterable
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
-from .agent import answer_question
+from pydantic import BaseModel, Field
 
-
-def _iter_jsonl(path: str) -> Iterable[dict[str, Any]]:
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            yield json.loads(line)
+from .answer import Answer
 
 
-def _norm(s: str) -> str:
-    return " ".join((s or "").strip().lower().split())
+class Example(BaseModel):
+    question: str
+    expected_pages: set[int] = Field(min_length=1)
 
 
-def run_eval(
-    *,
-    docs_root: str,
-    input_path: str,
-    out_path: str,
-    log_dir: str,
-    model: str,
-    max_steps: int,
-    limit: int = 0,
-) -> dict[str, Any]:
-    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+@dataclass(frozen=True)
+class Metrics:
+    questions: int
+    correct_pages: int
+    cited_pages: int
+    expected_pages: int
+    questions_hit: int
 
-    total = 0
-    exact = 0
-    wrote = 0
+    @property
+    def precision(self) -> float:
+        return self.correct_pages / self.cited_pages if self.cited_pages else 0.0
 
-    with open(out_path, "a", encoding="utf-8") as out:
-        for row in _iter_jsonl(input_path):
-            if limit and total >= limit:
-                break
-            total += 1
+    @property
+    def recall(self) -> float:
+        return self.correct_pages / self.expected_pages if self.expected_pages else 0.0
 
-            q = row.get("question") or row.get("q") or ""
-            gold = row.get("answer") or row.get("a") or ""
-            if not q:
-                continue
+    def summary(self) -> dict[str, float | int]:
+        return {
+            **asdict(self),
+            "precision": round(self.precision, 3),
+            "recall": round(self.recall, 3),
+        }
 
-            log_path = os.path.join(log_dir, f"q{total:05d}.jsonl")
-            pred = answer_question(
-                model=model,
-                docs_root=docs_root,
-                question=q,
-                max_steps=max_steps,
-                log_path=log_path,
-            )
-            pred_text = pred.get("answer", "")
-            ok = _norm(pred_text) == _norm(gold) if gold else False
-            exact += 1 if ok else 0
 
-            out.write(
-                json.dumps(
-                    {
-                        "idx": total,
-                        "question": q,
-                        "gold": gold,
-                        "pred": pred_text,
-                        "citations": pred.get("citations", []),
-                        "exact_match": ok,
-                    },
-                    ensure_ascii=False,
-                )
-                + "\n"
-            )
-            wrote += 1
+def score(rows: Iterable[tuple[set[int], Iterable[int]]]) -> Metrics:
+    """Micro-average over (expected, cited) pairs. Repeated citations of a page count once."""
+    questions = correct = cited_total = expected_total = hit = 0
+    for expected, cited in rows:
+        unique = set(cited)
+        overlap = len(expected & unique)
+        questions += 1
+        correct += overlap
+        cited_total += len(unique)
+        expected_total += len(expected)
+        hit += overlap > 0
+    return Metrics(questions, correct, cited_total, expected_total, hit)
 
-    return {
-        "items_total": total,
-        "items_written": wrote,
-        "exact_match_count": exact,
-        "exact_match_rate": (exact / total) if total else 0.0,
-        "out_path": out_path,
-    }
+
+def load_examples(path: Path) -> list[Example]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [Example.model_validate_json(line) for line in lines if line.strip()]
+
+
+def evaluate(examples: list[Example], ask: Callable[[str], Answer], output: Path) -> Metrics:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    rows = []
+    with output.open("w", encoding="utf-8") as file:
+        for example in examples:
+            result = ask(example.question)
+            cited = sorted({citation.page for citation in result.citations})
+            rows.append((example.expected_pages, cited))
+            record = {
+                "question": example.question,
+                "expected_pages": sorted(example.expected_pages),
+                "cited_pages": cited,
+                "answer": result.answer,
+            }
+            file.write(json.dumps(record, ensure_ascii=False) + "\n")
+            file.flush()
+    return score(rows)

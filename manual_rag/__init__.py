@@ -1,1 +1,1 @@
-__all__ = ["agent", "tools"]
+"""Question answering over local manuals with page-level citations."""

@@ -1,0 +1,90 @@
+import json
+from types import SimpleNamespace
+
+from manual_rag import codegen_agent, react_agent, structured_agent
+from manual_rag.answer import NOT_FOUND, Answer, Citation
+from manual_rag.tools import Search
+
+ANSWER = {
+    "answer": "Before departure.",
+    "citations": [{"path": "manual.pdf", "page": 2, "quote": "checked before departure"}],
+}
+
+
+class FakeClient:
+    """Replays scripted messages and records the conversation sent to the model."""
+
+    def __init__(self, *messages):
+        self.script = list(messages)
+        self.requests = []
+        self.chat = SimpleNamespace(
+            completions=SimpleNamespace(create=self._reply, parse=self._reply)
+        )
+
+    def _reply(self, *, messages, **_):
+        self.requests.append(list(messages))
+        return SimpleNamespace(choices=[SimpleNamespace(message=self.script.pop(0))])
+
+
+def tool_call(name, arguments):
+    function = SimpleNamespace(name=name, arguments=json.dumps(arguments))
+    return SimpleNamespace(tool_calls=[SimpleNamespace(id="call", function=function)])
+
+
+def test_react_feeds_search_results_back_and_returns_citations(store):
+    client = FakeClient(tool_call("search", {"query": "fuel"}), tool_call("submit_answer", ANSWER))
+    result = react_agent.answer("When is fuel checked?", store, client=client, model="test")
+    assert result.citations[0].page == 2
+    observation = json.loads(client.requests[1][-1]["content"])
+    assert [match["page"] for match in observation["matches"]] == [2, 3]
+
+
+def test_react_cannot_read_outside_the_document_root(store):
+    outside = str(store.root.parent / "private.txt")
+    client = FakeClient(
+        tool_call("read_pages", {"path": outside, "start": 1, "end": 1}),
+        tool_call("submit_answer", ANSWER),
+    )
+    react_agent.answer("?", store, client=client, model="test")
+    observation = client.requests[1][-1]["content"]
+    assert "outside the document root" in observation
+    assert "secret" not in observation
+
+
+def test_react_recovers_from_invalid_calls_and_stops_at_the_limit(store):
+    client = FakeClient(
+        tool_call("submit_answer", {"answer": "no citations field"}),
+        tool_call("read_pages", {"path": "manual.pdf"}),
+        tool_call("unknown", {}),
+    )
+    result = react_agent.answer("?", store, client=client, model="test", max_steps=3)
+    assert result.answer == NOT_FOUND
+    assert "Invalid answer" in client.requests[1][-1]["content"]
+    assert "error" in client.requests[2][-1]["content"]
+
+
+def test_structured_agent_executes_the_planned_action(store):
+    def step(action):
+        planned = structured_agent.NextStep(current_state="", remaining_steps=["x"], action=action)
+        return SimpleNamespace(parsed=planned, refusal=None)
+
+    client = FakeClient(step(Search(query="fuel")), step(Answer(**ANSWER)))
+    result = structured_agent.answer("?", store, client=client, model="test")
+    assert result.citations == [Citation(**ANSWER["citations"][0])]
+    assert "manual.pdf" in client.requests[1][-1]["content"]
+
+
+def test_codegen_retries_with_the_traceback(store):
+    good = """```python
+def solve(question):
+    match = search("before departure")[0]
+    citation = {"path": match.path, "page": match.page, "quote": match.snippet}
+    return {"answer": "Before departure.", "citations": [citation]}
+```"""
+    client = FakeClient(
+        SimpleNamespace(content="```python\ndef solve(question):\n    return missing\n```"),
+        SimpleNamespace(content=good),
+    )
+    result = codegen_agent.answer("?", store, client=client, model="test")
+    assert result.citations[0].page == 2
+    assert "NameError" in client.requests[1][-1]["content"]
