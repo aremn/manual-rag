@@ -6,7 +6,7 @@ from pydantic import ValidationError
 
 from manual_rag import codegen_agent, react_agent, structured_agent
 from manual_rag.answer import NOT_FOUND, Answer, Citation
-from manual_rag.documents import DocumentStore
+from manual_rag.documents import DocumentStore, UnreadableDocumentError
 from manual_rag.program import ProgramError, run_program
 from manual_rag.tools import ReadPages, Search, run_tool
 
@@ -93,6 +93,12 @@ def solve(question):
     result = codegen_agent.answer("?", store, client=client, model="test")
     assert result.citations[0].page == 2
     assert "NameError" in client.requests[1][-1]["content"]
+
+
+def test_an_unreadable_file_stops_generated_code_too(tmp_path):
+    (tmp_path / "old.txt").write_bytes(b"-11\xb0C")
+    with pytest.raises(UnreadableDocumentError, match="old.txt"):
+        codegen_agent.answer("?", DocumentStore(tmp_path), client=FakeClient(), model="test")
 
 
 def test_generated_code_does_not_see_the_api_key(store, monkeypatch):

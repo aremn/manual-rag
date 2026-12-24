@@ -53,6 +53,11 @@ class DocumentStore:
             if self._is_document(path.resolve())
         ]
 
+    def load(self) -> None:
+        """Read every document now, so an unreadable one stops the work before it starts."""
+        for name in self.files():
+            self._load(self._resolve(name))
+
     def search(
         self, query: str, limit: int | None = 20, *, regex: bool = False, context: int = 180
     ) -> list[Match]:

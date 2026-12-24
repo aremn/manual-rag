@@ -43,6 +43,7 @@ def extract_code(text: str) -> str:
 def answer(
     question: str, store: DocumentStore, *, client: OpenAI, model: str, max_steps: int = 3
 ) -> Answer:
+    store.load()  # in the program, an unreadable file would look like a mistake of the model
     messages: list = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": question},
