@@ -155,3 +155,19 @@ def test_answer_without_a_citation_is_sent_back(store):
     )
     assert react_agent.answer("?", store, client=client, model="test").answer == NOT_FOUND
     assert "needs a citation" in client.requests[1][-1]["content"]
+
+
+def test_not_found_with_a_citation_is_sent_back(store):
+    citation = {"path": "manual.pdf", "page": 2, "quote": "checked before departure"}
+    client = FakeClient(
+        tool_call("submit_answer", {"answer": NOT_FOUND, "citations": [citation]}),
+        tool_call("submit_answer", {"answer": NOT_FOUND, "citations": []}),
+    )
+    assert react_agent.answer("?", store, client=client, model="test").citations == []
+    assert "remove them" in client.requests[1][-1]["content"]
+
+
+@pytest.mark.parametrize("tag", ["", "python", "py", "Python3"])
+def test_code_is_taken_out_of_its_block(tag):
+    code = 'text.replace("```", "")'
+    assert codegen_agent.extract_code(f"Here:\n```{tag}\n{code}\n```\nDone") == code

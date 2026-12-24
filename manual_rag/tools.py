@@ -64,12 +64,14 @@ def run_named_tool(name: str, arguments: str, store: DocumentStore) -> str:
 
 
 def check_citations(answer: Answer, store: DocumentStore) -> None:
-    """Every quote must be on the page it is cited from, and only "not found" needs no quote."""
+    """Every quote must be on the page it is cited from, and only "not found" has no quote."""
     if not answer.citations and answer.answer != NOT_FOUND:
         raise ValueError(
             "An answer needs a citation. If the documents do not contain it, "
             f"answer exactly: {NOT_FOUND}"
         )
+    if answer.citations and answer.answer == NOT_FOUND:
+        raise ValueError("Either answer the question from the citations, or remove them.")
     for citation in answer.citations:
         if not store.contains(citation.path, citation.page, citation.quote):
             raise ValueError(

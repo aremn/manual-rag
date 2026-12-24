@@ -3,7 +3,8 @@ from docx import Document
 from openpyxl import Workbook
 from pptx import Presentation
 
-from manual_rag.documents import DocumentAccessError, DocumentStore
+from manual_rag.documents import DocumentAccessError, DocumentStore, UnreadableDocumentError
+from manual_rag.tools import Search, run_tool
 
 
 def test_search_returns_the_real_pdf_pages(store):
@@ -92,6 +93,24 @@ def test_phrase_is_found_across_a_line_break(tmp_path):
     assert store.search("pre-flight")
     assert store.search("preflight")
     assert not store.search("fuelpolicy")
+
+
+def test_a_hyphen_at_the_edge_of_a_query_is_literal(tmp_path):
+    (tmp_path / "a.txt").write_text("from gate 11", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("see OM-A, -11 C", encoding="utf-8")
+    store = DocumentStore(tmp_path)
+    for query in ("OM-", "-11"):
+        assert [match.path for match in store.search(query)] == ["b.txt"]
+    assert not store.search("--")
+
+
+def test_a_file_that_cannot_be_read_is_named(tmp_path):
+    (tmp_path / "~$open.docx").write_bytes(b"lock")
+    (tmp_path / "good.txt").write_text("fuel", encoding="utf-8")
+    assert DocumentStore(tmp_path).files() == ["good.txt"]
+    (tmp_path / "old.txt").write_bytes(b"-11\xb0C")
+    with pytest.raises(UnreadableDocumentError, match="old.txt"):
+        run_tool(Search(query="fuel"), DocumentStore(tmp_path))
 
 
 def test_quote_is_compared_without_layout(store):

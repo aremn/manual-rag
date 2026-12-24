@@ -61,7 +61,7 @@ The 15 questions are common pilot knowledge that a model can answer from memory,
 | Structured | 15 of 15 | 15 of 15 |
 | Codegen | 10 of 15 | 15 of 15 |
 
-Before, an answer without citations was accepted. Codegen used this for three answers from memory, and it gave two more with a quote that had nothing to do with the question. Now an answer needs a citation, or it must be exactly "Not found in the provided manuals.", and the prompts say so. The "before" column was read by hand, because refusals had no fixed wording then. Two of the ten codegen refusals were empty answers. One Structured refusal also cited a page.
+Before, an answer without citations was accepted. Codegen used this for three answers from memory, and it gave two more with a quote that had nothing to do with the question. Now an answer needs a citation, or it must be exactly "Not found in the provided manuals.", and the prompts say so. The "before" column was read by hand, because refusals had no fixed wording then. Two of the ten codegen refusals were empty answers. One Structured refusal also cited a page. Such an answer is now sent back too, which was added after this run.
 
 ### Limits
 

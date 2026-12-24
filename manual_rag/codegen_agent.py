@@ -36,7 +36,7 @@ Return ONLY one Python code block defining:
 
 
 def extract_code(text: str) -> str:
-    block = re.search(r"```(?:python)?\s*\n(.*?)```", text, re.DOTALL)
+    block = re.search(r"^```\w*\s*\n(.*?)^```", text, re.DOTALL | re.MULTILINE)
     return (block.group(1) if block else text).strip()
 
 

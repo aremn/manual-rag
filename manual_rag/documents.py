@@ -17,6 +17,13 @@ class DocumentAccessError(ValueError):
     """The requested file is missing, unsupported or outside the document root."""
 
 
+class UnreadableDocumentError(Exception):
+    """A document cannot be opened. Not a ValueError: a model cannot correct this.
+
+    Without the file, the answer could be a wrong "not found".
+    """
+
+
 @dataclass(frozen=True)
 class Page:
     """A citable unit: a PDF page, a slide, a sheet, or a whole text document."""
@@ -99,11 +106,15 @@ class DocumentStore:
             resolved.is_relative_to(self.root)
             and resolved.is_file()
             and resolved.suffix.lower() in SUFFIXES
+            and not resolved.name.startswith("~$")  # Office keeps these next to an open file
         )
 
     def _load(self, path: Path) -> tuple[Page, ...]:
         if path not in self._pages:
-            texts = _extract(path)
+            try:
+                texts = _extract(path)
+            except Exception as error:  # every format has its own errors
+                raise UnreadableDocumentError(f"Cannot read {path}: {error}") from error
             self._pages[path] = tuple(Page(i, text) for i, text in enumerate(texts, start=1))
         return self._pages[path]
 
@@ -147,7 +158,8 @@ def _pdf_pages(path: Path) -> list[str]:
 
 
 def _phrase(query: str) -> str:
-    words = re.split(r"[\s-]+", query)
+    # Only between words: the hyphen of "-11" or "OM-" is part of the word.
+    words = re.split(r"(?<=[^\s-])[\s-]+(?=[^\s-])", query)
     return r"[\s-]+".join(r"(?:-\s*)?".join(map(re.escape, word)) for word in words)
 
 
