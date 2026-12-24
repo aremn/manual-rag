@@ -1,27 +1,64 @@
 # Manual RAG
 
-Question answering over local PDF, DOCX, PPTX, XLSX and text files. Answers include references to the retrieved document content.
+Answers questions about long technical manuals and cites the exact page for each claim.
 
-Includes tool-calling, ReAct and Python code-generation variants, plus a JSONL evaluation runner.
+Built for a 558-page aviation operations manual. The manual, the questions and the answers are confidential and are not included. Bring your own PDF, DOCX, PPTX, XLSX or text files.
+
+## Result
+
+The best ReAct run on 14 labelled questions, scored by cited page:
+
+| Metric | Value | Pages |
+| --- | --- | --- |
+| Precision, repeated citations counted once | 86.4% | 19 of 22 |
+| Recall | 67.9% | 19 of 28 |
+
+It is a small set and the prompt was tuned on it, so read these as development numbers. [Evaluation](docs/evaluation.md) has the comparison and its limits.
+
+## How it works
+
+```mermaid
+flowchart LR
+    Q[Question] --> S{Strategy}
+    S --> R[ReAct: native tool calls]
+    S --> T[Structured: one parsed step at a time]
+    S --> C[Codegen: model writes solve]
+    R & T & C --> D[DocumentStore: search, read pages]
+    D --> A[Answer with path, page, quote]
+    A --> E[Page precision and recall]
+```
+
+- **Search instead of embeddings.** The model searches for short terms, reads the pages and tries synonyms. Page numbers come from the file, so there are no chunks to map back.
+- **One access layer.** All strategies use `DocumentStore`. It rejects paths outside the document folder, because the paths come from a model.
+- **Errors go back to the model.** A bad path or page range is returned as a tool error the agent can correct, not replaced with a nearby page.
 
 ## Run
 
-Requires Python 3.11+ and `OPENAI_API_KEY` in the process environment.
+Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
 ```sh
-python -m venv .venv
-python -m pip install -r requirements.txt
-python -m avia_agent react-answer --docs ./manuals --question "What does the manual say about fuel checks?"
+uv sync
+uv run manual-rag search "fuel policy" --docs ./manuals
 ```
 
-Put documents you can use in `manuals/`. No client manuals or evaluation conversations are included.
+Search needs no API key. The commands below need `OPENAI_API_KEY`:
 
 ```sh
-python -m avia_agent answer --docs ./manuals --question "YOUR_QUESTION"
-python -m avia_agent eval --docs ./manuals --input ./questions.jsonl
-python -m unittest -v test_retrieval
+uv run manual-rag ask "When must fuel be checked?" --docs ./manuals
+uv run manual-rag eval questions.jsonl --docs ./manuals --strategy react
 ```
 
-Evaluation input contains one JSON object per line with `question` and `answer` fields. Predictions and logs are excluded from Git.
+Each line of `questions.jsonl` looks like `{"question": "...", "expected_pages": [12, 13]}`.
 
-Search uses `ugrep` when available and falls back to Python extraction. Set `AVIA_SEARCH_BACKEND=python` to select Python explicitly. The code-generation variant executes generated Python and is intended for trusted experiments.
+```sh
+uv run pytest
+```
+
+Tests use generated documents and a scripted model, so they run offline.
+
+## Limits
+
+- Scanned PDFs need OCR first.
+- Search is literal. A question whose wording never appears in the manual depends on the model guessing a synonym.
+- The codegen strategy runs generated Python in the same process, with no sandbox. Use it only with trusted documents.
+- Page scoring does not check the wording of the answer.
