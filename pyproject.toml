@@ -12,7 +12,7 @@ dependencies = [
     "openai>=1.99,<3",
     "openpyxl>=3.1.2",
     "pydantic>=2.5",
-    "pypdf>=5",
+    "pypdfium2>=5",
     "python-docx>=1.1",
     "python-pptx>=1",
 ]

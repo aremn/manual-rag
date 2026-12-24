@@ -83,3 +83,17 @@ def test_link_to_a_file_outside_does_not_break_the_search(store):
         pytest.skip("Windows needs a privilege to create links")
     assert store.files() == ["manual.pdf"]
     assert store.search("fuel")
+
+
+def test_phrase_is_found_across_a_line_break(tmp_path):
+    (tmp_path / "a.txt").write_text("the minimum fuel\n  policy and pre-\nflight", encoding="utf-8")
+    store = DocumentStore(tmp_path)
+    assert store.search("fuel policy")
+    assert store.search("pre-flight")
+    assert not store.search("fuelpolicy")
+
+
+def test_quote_is_compared_without_layout(store):
+    assert store.contains("manual.pdf", 2, "Fuel must be\nchecked \u201cbefore\u201d departure")
+    assert not store.contains("manual.pdf", 3, "checked before departure")
+    assert not store.contains("manual.pdf", 2, "...")

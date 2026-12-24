@@ -10,6 +10,7 @@ from openai import OpenAI
 
 from .answer import NOT_FOUND, Answer
 from .documents import DocumentStore
+from .tools import check_citations
 
 SYSTEM_PROMPT = """
 You write Python that answers a question using ONLY local documents.
@@ -54,7 +55,9 @@ def answer(
         scope = {"search": store.search, "read": store.read}
         try:
             exec(extract_code(text), scope)
-            return Answer.model_validate(scope["solve"](question))
+            result = Answer.model_validate(scope["solve"](question))
+            check_citations(result, store)
+            return result
         except Exception:  # Generated code can fail in any way; the traceback goes to the model.
             messages.append({"role": "assistant", "content": text})
             messages.append(

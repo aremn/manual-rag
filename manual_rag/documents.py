@@ -5,6 +5,7 @@ which can open files itself: see `codegen_agent`.
 """
 
 import re
+import unicodedata
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,12 +47,16 @@ class DocumentStore:
         ]
 
     def search(
-        self, query: str, limit: int = 20, *, regex: bool = False, context: int = 180
+        self, query: str, limit: int | None = 20, *, regex: bool = False, context: int = 180
     ) -> list[Match]:
-        """Return at most one match per page, in document order."""
+        """Return at most one match per page, in document order.
+
+        A phrase is found even if a line ends inside it.
+        """
         if not query.strip():
             raise ValueError("Search query is empty")
-        pattern = re.compile(query if regex else re.escape(query), re.IGNORECASE)
+        phrase = r"[\s-]+".join(re.escape(word) for word in re.split(r"[\s-]+", query.strip()))
+        pattern = re.compile(query if regex else phrase, re.IGNORECASE)
         matches: list[Match] = []
         for name in self.files():
             for page in self._load(self._resolve(name)):
@@ -74,6 +79,11 @@ class DocumentStore:
                 f"Pages {start}-{end} do not exist: {path} has {len(pages)} page(s)"
             )
         return list(pages[start - 1 : end])
+
+    def contains(self, path: str, page: int, quote: str) -> bool:
+        """Compares letters and digits only: line breaks and quotation marks are often retyped."""
+        wanted = _letters_and_digits(quote)
+        return bool(wanted) and wanted in _letters_and_digits(self.read(path, page)[0].text)
 
     def _resolve(self, path: str) -> Path:
         # Paths come from a model. resolve() also follows symlinks and "..".
@@ -101,9 +111,7 @@ class DocumentStore:
 def _extract(path: Path) -> list[str]:
     suffix = path.suffix.lower()
     if suffix == ".pdf":
-        from pypdf import PdfReader
-
-        return [page.extract_text() or "" for page in PdfReader(path).pages]
+        return _pdf_pages(path)
     if suffix == ".docx":
         from docx import Document
 
@@ -127,6 +135,21 @@ def _extract(path: Path) -> list[str]:
         finally:
             workbook.close()
     return [path.read_text(encoding="utf-8")]
+
+
+def _pdf_pages(path: Path) -> list[str]:
+    from pypdfium2 import PdfDocument
+
+    with PdfDocument(path) as document:
+        texts = [page.get_textpage().get_text_bounded() for page in document]
+    # PDFium marks a hyphen at the end of a line with a control character.
+    return [text.replace("\x02", "-").replace("\xad", "-") for text in texts]
+
+
+def _letters_and_digits(text: str) -> str:
+    return "".join(
+        char for char in unicodedata.normalize("NFKC", text).casefold() if char.isalnum()
+    )
 
 
 def _blocks(document) -> Iterator[str]:

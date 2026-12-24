@@ -6,9 +6,11 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .answer import Answer
 from .documents import DocumentAccessError, DocumentStore
 
 MAX_PAGES_PER_READ = 5
+MAX_MATCHES = 20
 
 
 class ListDocuments(BaseModel):
@@ -19,7 +21,10 @@ class ListDocuments(BaseModel):
 
 
 class Search(BaseModel):
-    """Find pages containing a phrase. Case-insensitive, one match per page."""
+    """Find pages containing a phrase. Case-insensitive, one match per page.
+
+    Shows the first 20 pages. If `pages_found` is larger, search for a more specific phrase.
+    """
 
     query: str = Field(min_length=2, description="Short key term, 1-3 words, not a question.")
 
@@ -58,11 +63,25 @@ def run_named_tool(name: str, arguments: str, store: DocumentStore) -> str:
     return run_tool(tool, store)
 
 
+def check_citations(answer: Answer, store: DocumentStore) -> None:
+    """Every quote must be on the page it is cited from."""
+    for citation in answer.citations:
+        if not store.contains(citation.path, citation.page, citation.quote):
+            raise ValueError(
+                f"This quote is not on page {citation.page} of {citation.path}: {citation.quote!r}. "
+                "Copy one continuous passage from the page."
+            )
+
+
 def _run(tool: Tool, store: DocumentStore) -> Any:
     if isinstance(tool, ListDocuments):
         return {"documents": store.files()}
     if isinstance(tool, Search):
-        return {"matches": [asdict(match) for match in store.search(tool.query)]}
+        matches = store.search(tool.query, limit=None)
+        return {
+            "pages_found": len(matches),
+            "matches": [asdict(match) for match in matches[:MAX_MATCHES]],
+        }
     if tool.end - tool.start >= MAX_PAGES_PER_READ:
         raise DocumentAccessError(f"Read at most {MAX_PAGES_PER_READ} pages at a time")
     return {"pages": [asdict(page) for page in store.read(tool.path, tool.start, tool.end)]}

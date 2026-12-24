@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from manual_rag import codegen_agent, react_agent, structured_agent
 from manual_rag.answer import NOT_FOUND, Answer, Citation
+from manual_rag.documents import DocumentStore
 from manual_rag.tools import ReadPages, Search, run_tool
 
 ANSWER = {
@@ -102,3 +103,33 @@ def test_broken_search_is_not_read_as_a_request_to_list_documents():
     step = {"current_state": "", "remaining_steps": [], "action": {"query": "x"}}
     with pytest.raises(ValidationError):
         structured_agent.NextStep.model_validate(step)
+
+
+WRONG_PAGE = {**ANSWER, "citations": [{**ANSWER["citations"][0], "page": 3}]}
+
+
+def test_react_answer_with_a_quote_from_another_page_is_sent_back(store):
+    client = FakeClient(tool_call("submit_answer", WRONG_PAGE), tool_call("submit_answer", ANSWER))
+    result = react_agent.answer("?", store, client=client, model="test")
+    assert result.citations[0].page == 2
+    assert "not on page 3" in client.requests[1][-1]["content"]
+
+
+def test_structured_answer_with_a_quote_from_another_page_is_sent_back(store):
+    def step(answer):
+        planned = structured_agent.NextStep(
+            current_state="", remaining_steps=["x"], action=Answer(**answer)
+        )
+        return SimpleNamespace(parsed=planned, refusal=None)
+
+    client = FakeClient(step(WRONG_PAGE), step(ANSWER))
+    result = structured_agent.answer("?", store, client=client, model="test")
+    assert result.citations[0].page == 2
+    assert "not on page 3" in client.requests[1][-1]["content"]
+
+
+def test_search_says_how_many_pages_were_left_out(tmp_path):
+    for number in range(25):
+        (tmp_path / f"{number}.txt").write_text("fuel", encoding="utf-8")
+    result = json.loads(run_tool(Search(query="fuel"), DocumentStore(tmp_path)))
+    assert (result["pages_found"], len(result["matches"])) == (25, 20)

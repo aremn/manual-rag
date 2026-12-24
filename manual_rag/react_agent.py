@@ -1,11 +1,10 @@
 """ReAct strategy: native tool calls until the model submits an answer with citations."""
 
 from openai import OpenAI, pydantic_function_tool
-from pydantic import ValidationError
 
 from .answer import NOT_FOUND, Answer
 from .documents import DocumentStore
-from .tools import TOOLS, run_named_tool
+from .tools import TOOLS, check_citations, run_named_tool
 
 SYSTEM_PROMPT = """You are an aviation documentation assistant. Answer questions using ONLY information from the provided manuals.
 
@@ -85,8 +84,10 @@ def answer(
         for call in message.tool_calls or []:
             if call.function.name == "submit_answer":
                 try:
-                    return Answer.model_validate_json(call.function.arguments)
-                except ValidationError as error:
+                    submitted = Answer.model_validate_json(call.function.arguments)
+                    check_citations(submitted, store)
+                    return submitted
+                except ValueError as error:  # includes ValidationError and DocumentAccessError
                     result = f"Invalid answer: {error}"
             else:
                 result = run_named_tool(call.function.name, call.function.arguments, store)

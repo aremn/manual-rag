@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 from .answer import NOT_FOUND, Answer
 from .documents import DocumentStore
-from .tools import ListDocuments, ReadPages, Search, run_tool
+from .tools import ListDocuments, ReadPages, Search, check_citations, run_tool
 
 SYSTEM_PROMPT = """
 You answer questions using ONLY the provided local documents.
@@ -41,9 +41,13 @@ def answer(
         if step is None:
             raise RuntimeError(f"Model returned no structured step: {message.refusal}")
         if isinstance(step.action, Answer):
-            return step.action
+            try:
+                check_citations(step.action, store)
+                return step.action
+            except ValueError as error:
+                result = f"Invalid answer: {error}"
+        else:
+            result = run_tool(step.action, store)
         messages.append({"role": "assistant", "content": step.model_dump_json()})
-        messages.append(
-            {"role": "user", "content": f"Tool result:\n{run_tool(step.action, store)}"}
-        )
+        messages.append({"role": "user", "content": f"Tool result:\n{result}"})
     return Answer(answer=NOT_FOUND, citations=[])

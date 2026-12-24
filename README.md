@@ -13,7 +13,17 @@ Three retrieval strategies were benchmarked on 14 labelled questions and scored 
 | Precision, repeated citations counted once | 86.4% | 19 of 22 |
 | Recall | 67.9% | 19 of 28 |
 
-It is a small set and the prompt was tuned on it, so read these as development numbers. [Evaluation](docs/evaluation.md) has the comparison and its limits.
+It is a small set and the prompt was tuned on it, so read these as development numbers.
+
+Anyone can repeat the comparison on a public manual, the 312-page FAA Instrument Procedures Handbook. The prompts were not changed for it. 20 questions, one run each with `gemini-3.5-flash`:
+
+| Strategy | Precision | Recall | Questions with a correct page |
+| --- | --- | --- | --- |
+| ReAct | 85.7% (24/28) | 92.3% (24/26) | 19 of 20 |
+| Structured | 87.5% (21/24) | 80.8% (21/26) | 19 of 20 |
+| Codegen | 33.3% (10/30) | 38.5% (10/26) | 9 of 20 |
+
+[Evaluation](docs/evaluation.md) has the details and limits of both.
 
 ## How it works
 
@@ -29,6 +39,8 @@ flowchart LR
 ```
 
 - **Search instead of embeddings.** The model searches for short terms, reads the pages and tries synonyms. Page numbers come from the file, so there are no chunks to map back.
+- **Phrases survive line breaks.** In the FAA handbook, a plain text search for common two-word terms missed 8.5% of the pages, because the line ends inside the phrase.
+- **Quotes are checked.** An answer is accepted only if every quote is on the page it is cited from. Otherwise the model gets the error and corrects it.
 - **One access layer.** All strategies use `DocumentStore`. It rejects paths outside the document folder, because the paths come from a model. Generated code can bypass it, see Limits.
 - **Errors go back to the model.** A bad path or page range is returned as a tool error the agent can correct, not replaced with a nearby page.
 
@@ -61,4 +73,5 @@ Tests use generated documents and a scripted model, so they run offline.
 - Scanned PDFs need OCR first.
 - Search is literal. A question whose wording never appears in the manual depends on the model guessing a synonym.
 - The codegen strategy runs generated Python in the same process, with no sandbox. It can read any file and environment variable, so use it only with trusted documents and questions.
-- Page scoring does not check the wording of the answer.
+- Page scoring does not check the wording of the answer. A checked quote is real, but it may still not support the claim.
+- An answer without citations is not rejected. In the FAA run, codegen sometimes answered from the model's own knowledge this way.

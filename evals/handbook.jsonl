@@ -1,0 +1,20 @@
+{"question": "Can a controller clear an aircraft to cross several runways with a single instruction?", "expected_pages": [24]}
+{"question": "What is the lowest visibility in which airlines with approved OpSpecs may take off?", "expected_pages": [18, 26]}
+{"question": "How can I tell on an RNAV chart that a waypoint must be overflown before turning?", "expected_pages": [52]}
+{"question": "Who coordinates the flight after takeoff when the aircraft is being radar vectored instead of flying a published departure?", "expected_pages": [54]}
+{"question": "What is a GCO used for?", "expected_pages": [60, 305]}
+{"question": "Which tool shows a controller where an aircraft will be in a few minutes if it keeps its course?", "expected_pages": [66]}
+{"question": "How is a failure of a VOR or ILS facility noticed on the ground?", "expected_pages": [89]}
+{"question": "Does RNP describe only the accuracy of the navigation equipment?", "expected_pages": [95]}
+{"question": "What should a pilot include when reporting a failed navigation receiver to ATC?", "expected_pages": [107]}
+{"question": "What does ATC have to tell a pilot who must hold at a fix where no holding pattern is charted?", "expected_pages": [110, 111]}
+{"question": "At 180 knots and 500 feet per minute, how far before the fix must a descent from 12,000 to 6,000 feet begin?", "expected_pages": [132]}
+{"question": "By what point of an approach do many carriers require switching from RNAV to conventional navigation?", "expected_pages": [157]}
+{"question": "How is a minimum altitude marked in the profile view of an approach chart?", "expected_pages": [159]}
+{"question": "If a pilot goes around from below the decision altitude, does the published missed approach guarantee separation from other aircraft?", "expected_pages": [180, 181]}
+{"question": "Why is there an altitude restriction at BUVAY on the approach to Orlando Executive?", "expected_pages": [181]}
+{"question": "How wide is the intermediate segment when it is flown along a DME arc?", "expected_pages": [193]}
+{"question": "Which two roles does the centre fix of a Basic T approach have?", "expected_pages": [189, 198]}
+{"question": "Which technical standard orders cover WAAS receivers?", "expected_pages": [29, 203]}
+{"question": "What do complex route records in a navigation database describe?", "expected_pages": [255]}
+{"question": "How often are airborne navigation databases revised?", "expected_pages": [263]}
