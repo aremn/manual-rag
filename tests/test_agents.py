@@ -133,3 +133,13 @@ def test_search_says_how_many_pages_were_left_out(tmp_path):
         (tmp_path / f"{number}.txt").write_text("fuel", encoding="utf-8")
     result = json.loads(run_tool(Search(query="fuel"), DocumentStore(tmp_path)))
     assert (result["pages_found"], len(result["matches"])) == (25, 20)
+
+
+def test_answer_without_a_citation_is_sent_back(store):
+    from_memory = {"answer": "Before every flight.", "citations": []}
+    not_found = {"answer": NOT_FOUND, "citations": []}
+    client = FakeClient(
+        tool_call("submit_answer", from_memory), tool_call("submit_answer", not_found)
+    )
+    assert react_agent.answer("?", store, client=client, model="test").answer == NOT_FOUND
+    assert "needs a citation" in client.requests[1][-1]["content"]

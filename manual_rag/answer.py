@@ -10,5 +10,5 @@ class Citation(BaseModel):
 
 
 class Answer(BaseModel):
-    answer: str = Field(description="Answer based only on the documents, or a plain 'not found'.")
-    citations: list[Citation]
+    answer: str = Field(description=f"Answer based only on the documents, or exactly '{NOT_FOUND}'")
+    citations: list[Citation] = Field(description="Empty only if the answer was not found.")

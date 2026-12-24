@@ -11,12 +11,12 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from .answer import Answer
+from .answer import NOT_FOUND, Answer
 
 
 class Example(BaseModel):
     question: str
-    expected_pages: set[int] = Field(min_length=1)
+    expected_pages: set[int] = Field(description="Empty if the documents do not answer it.")
     path: str | None = Field(default=None, description="Needed if there are several documents.")
 
 
@@ -27,6 +27,8 @@ class Metrics:
     cited_pages: int
     expected_pages: int
     questions_hit: int
+    unanswerable: int
+    declined: int
 
     @property
     def precision(self) -> float:
@@ -44,10 +46,17 @@ class Metrics:
         }
 
 
-def score(rows: Iterable[tuple[set, Iterable]]) -> Metrics:
-    """Micro-average over (expected, cited) pairs. Repeated citations of a page count once."""
-    questions = correct = cited_total = expected_total = hit = 0
-    for expected, cited in rows:
+def score(rows: Iterable[tuple[set, Iterable, str]]) -> Metrics:
+    """Micro-average over (expected, cited, answer). Repeated citations of a page count once.
+
+    Questions the documents do not answer are counted apart: there is no page to find.
+    """
+    questions = correct = cited_total = expected_total = hit = unanswerable = declined = 0
+    for expected, cited, answer in rows:
+        if not expected:
+            unanswerable += 1
+            declined += answer == NOT_FOUND
+            continue
         unique = set(cited)
         overlap = len(expected & unique)
         questions += 1
@@ -55,7 +64,7 @@ def score(rows: Iterable[tuple[set, Iterable]]) -> Metrics:
         cited_total += len(unique)
         expected_total += len(expected)
         hit += overlap > 0
-    return Metrics(questions, correct, cited_total, expected_total, hit)
+    return Metrics(questions, correct, cited_total, expected_total, hit, unanswerable, declined)
 
 
 def load_examples(path: Path) -> list[Example]:
@@ -75,7 +84,7 @@ def evaluate(examples: list[Example], ask: Callable[[str], Answer], output: Path
             else:
                 expected = {(example.path, page) for page in example.expected_pages}
                 cited = {(citation.path, citation.page) for citation in result.citations}
-            rows.append((expected, cited))
+            rows.append((expected, cited, result.answer))
             record = {
                 "question": example.question,
                 "expected_pages": sorted(example.expected_pages),

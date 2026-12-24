@@ -12,7 +12,7 @@ from .answer import NOT_FOUND, Answer
 from .documents import DocumentStore
 from .tools import check_citations
 
-SYSTEM_PROMPT = """
+SYSTEM_PROMPT = f"""
 You write Python that answers a question using ONLY local documents.
 
 These functions are already in scope. Do not import them:
@@ -25,15 +25,16 @@ Rules:
 2) Run 3-5 searches with synonyms, abbreviations and document codes.
 3) Do not filter pages by question words such as "purpose" or "explain".
 4) Cite only pages that directly answer the question, at most 10.
-5) Never invent facts. If nothing is found, say so and return no citations.
+5) Never invent facts. If nothing is found, return no citations and exactly this answer:
+   {NOT_FOUND}
 
 Return ONLY one Python code block defining:
 
     def solve(question: str) -> dict:
-        return {
+        return {{
             "answer": "...",
-            "citations": [{"path": "...", "page": 1, "quote": "..."}],
-        }
+            "citations": [{{"path": "...", "page": 1, "quote": "..."}}],
+        }}
 """
 
 
