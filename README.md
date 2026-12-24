@@ -6,7 +6,7 @@ Built for a 558-page aviation operations manual. The manual, the questions and t
 
 ## Result
 
-The best ReAct run on 14 labelled questions, scored by cited page:
+Three retrieval strategies were benchmarked on 14 labelled questions and scored by cited page. ReAct won:
 
 | Metric | Value | Pages |
 | --- | --- | --- |
