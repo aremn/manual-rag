@@ -77,6 +77,23 @@ def test_text_in_tables_and_groups_is_found(tmp_path):
     assert text.index("before") < text.index("alpha") < text.index("after")
 
 
+def test_nested_docx_table_is_searchable_and_citable_in_reading_order(tmp_path):
+    document = Document()
+    cell = document.add_table(rows=1, cols=1).cell(0, 0)
+    cell.text = "Before"
+    nested = cell.add_table(rows=1, cols=2)
+    nested.cell(0, 0).text = "Fuel reserve"
+    nested.cell(0, 1).text = "45 min"
+    cell.paragraphs[-1].text = "After"
+    document.save(tmp_path / "manual.docx")
+    store = DocumentStore(tmp_path)
+
+    [match] = store.search("fuel reserve")
+    assert (match.path, match.page) == ("manual.docx", 1)
+    assert store.read("manual.docx", 1)[0].text == "Before\nFuel reserve\t45 min\nAfter"
+    assert store.contains("manual.docx", 1, "Fuel reserve 45 min")
+
+
 def test_link_to_a_file_outside_does_not_break_the_search(store):
     try:
         (store.root / "alias.txt").symlink_to(store.root.parent / "private.txt")

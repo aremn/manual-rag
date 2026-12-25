@@ -178,12 +178,16 @@ def _words_and_numbers(text: str) -> str:
     return "".join(f" {token} " if token[-1].isdecimal() else token for token in tokens)
 
 
-def _blocks(document) -> Iterator[str]:
-    """Paragraphs and tables in reading order."""
+def _blocks(container) -> Iterator[str]:
+    """Paragraphs and table rows in a DOCX document or cell, in reading order."""
     from docx.table import Table
 
-    for block in document.iter_inner_content():
-        yield _table_text(block) if isinstance(block, Table) else block.text
+    for block in container.iter_inner_content():
+        if isinstance(block, Table):
+            for row in block.rows:
+                yield "\t".join("\n".join(_blocks(cell)) for cell in row.cells)
+        else:
+            yield block.text
 
 
 def _shape_texts(shapes: Iterable) -> Iterator[str]:
@@ -193,8 +197,5 @@ def _shape_texts(shapes: Iterable) -> Iterator[str]:
         elif shape.has_text_frame:
             yield shape.text
         elif getattr(shape, "has_table", False):
-            yield _table_text(shape.table)
-
-
-def _table_text(table) -> str:
-    return "\n".join("\t".join(cell.text for cell in row.cells) for row in table.rows)
+            for row in shape.table.rows:
+                yield "\t".join(cell.text for cell in row.cells)
