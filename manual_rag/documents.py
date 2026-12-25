@@ -6,12 +6,13 @@ which can open files itself: see `program`.
 
 import re
 import unicodedata
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 SUFFIXES = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md")
-_DASHES = re.compile(r"[\u2010\u2011\u2013\u2212]")
+_TYPESET = re.compile(r"[\u2010\u2011\u2013\u2212ﬀﬁﬂﬃﬄ]")
 
 
 class DocumentAccessError(ValueError):
@@ -73,13 +74,16 @@ class DocumentStore:
         matches: list[Match] = []
         for name in self.files():
             for page in self._load(self._resolve(name)):
-                # One-for-one substitutions keep match offsets valid in the original text.
-                found = pattern.search(page.text if regex else _DASHES.sub("-", page.text))
+                text, extra = (page.text, []) if regex else _search_text(page.text)
+                found = pattern.search(text)
                 if not found:
                     continue
-                start = max(0, found.start() - context)
+                # Include the whole glyph even if only part of a ligature matched.
+                start = found.start() - bisect_right(extra, found.start())
+                end = found.end() - bisect_left(extra, found.end())
+                original = page.text[max(0, start - context) : end + context]
                 # Tabs stay: an empty cell must not move a value to another column.
-                snippet = re.sub(r"[^\S\t]+", " ", page.text[start : found.end() + context]).strip()
+                snippet = re.sub(r"[^\S\t]+", " ", original).strip()
                 matches.append(Match(name, page.number, snippet))
                 if len(matches) == limit:
                     return matches
@@ -166,8 +170,24 @@ def _pdf_pages(path: Path) -> list[str]:
     return [text.replace("\x02", "-").replace("\xad", "-") for text in texts]
 
 
+def _search_text(text: str) -> tuple[str, list[int]]:
+    """Return searchable text and the positions of added letters in that text."""
+    extra: list[int] = []
+
+    def expand(match: re.Match[str]) -> str:
+        char = match.group()
+        if not char.isalpha():
+            return "-"
+        letters = char.casefold()
+        start = match.start() + len(extra)
+        extra.extend(range(start + 1, start + len(letters)))
+        return letters
+
+    return _TYPESET.sub(expand, text), extra
+
+
 def _phrase(query: str) -> str:
-    query = _DASHES.sub("-", query)
+    query, _ = _search_text(query)
     # Only between words: the hyphen of "-11" or "OM-" is part of the word.
     words = re.split(r"(?<=[^\s-])(?:\s+(?=-\d)|[\s-]+(?=[^\s-]))", query)
     # Keep consecutive digits together: "15 min" must not match the range "1-5 min".

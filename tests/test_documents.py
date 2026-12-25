@@ -119,9 +119,14 @@ def test_phrase_is_found_across_a_line_break(tmp_path):
         ("1-5 min", "1–5 min"),
         ("pre-flight", "pre‑flight"),
         ("pre-flight", "pre‐flight"),
+        ("takeoff", "takeoﬀ"),
+        ("profile", "proﬁle"),
+        ("fuel flow", "fuel ﬂow"),
+        ("official", "oﬃcial"),
+        ("baffle", "baﬄe"),
     ],
 )
-def test_phrase_matches_unicode_dashes_in_either_direction(tmp_path, plain, typeset):
+def test_phrase_matches_typeset_text_in_either_direction(tmp_path, plain, typeset):
     (tmp_path / "plain.txt").write_text(plain, encoding="utf-8")
     (tmp_path / "typeset.txt").write_text(typeset, encoding="utf-8")
     store = DocumentStore(tmp_path)
@@ -129,6 +134,22 @@ def test_phrase_matches_unicode_dashes_in_either_direction(tmp_path, plain, type
         assert [m.snippet for m in store.search(query, context=0)] == [plain, typeset]
     assert store.read("typeset.txt", 1)[0].text == typeset
     assert [m.path for m in store.search(plain, regex=True)] == ["plain.txt"]
+    assert [m.path for m in store.search(typeset, regex=True)] == ["typeset.txt"]
+
+
+def test_ligature_offsets_use_original_docx_text(tmp_path):
+    text = "Oﬃcial proﬁle [pre-\nﬂight] (fuel)"
+    document = Document()
+    document.add_paragraph(text)
+    document.save(tmp_path / "manual.docx")
+    store = DocumentStore(tmp_path)
+
+    assert store.search("preflight", context=0)[0].snippet == "pre- ﬂight"
+    assert store.search("fuel", context=0)[0].snippet == "fuel"
+    assert store.search("light", context=0)[0].snippet == "ﬂight"
+    assert store.search("preflight", context=1)[0].snippet == "[pre- ﬂight]"
+    assert store.search("off", context=0)[0].snippet == "Oﬃ"
+    assert store.read("manual.docx", 1)[0].text == text
 
 
 @pytest.mark.parametrize("interval", ["1-5", "1-\n5", "1–5"])
