@@ -112,6 +112,16 @@ def test_phrase_is_found_across_a_line_break(tmp_path):
     assert not store.search("fuelpolicy")
 
 
+@pytest.mark.parametrize("interval", ["1-5", "1-\n5"])
+def test_search_does_not_join_the_ends_of_a_numeric_range(tmp_path, interval):
+    (tmp_path / "range.txt").write_text(f"Wait {interval} min", encoding="utf-8")
+    (tmp_path / "exact.txt").write_text("Wait 15 min", encoding="utf-8")
+    store = DocumentStore(tmp_path)
+
+    assert [m.path for m in store.search("wait 15 min")] == ["exact.txt"]
+    assert [m.path for m in store.search("wait 1-5 min")] == ["range.txt"]
+
+
 def test_a_hyphen_at_the_edge_of_a_query_is_literal(tmp_path):
     (tmp_path / "a.txt").write_text("from gate 11", encoding="utf-8")
     (tmp_path / "b.txt").write_text("see OM-A, -11 C", encoding="utf-8")

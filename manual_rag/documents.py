@@ -167,7 +167,10 @@ def _pdf_pages(path: Path) -> list[str]:
 def _phrase(query: str) -> str:
     # Only between words: the hyphen of "-11" or "OM-" is part of the word.
     words = re.split(r"(?<=[^\s-])(?:\s+(?=-\d)|[\s-]+(?=[^\s-]))", query)
-    return r"[\s-]+".join(r"(?:-\s*)?".join(map(re.escape, word)) for word in words)
+    # Keep consecutive digits together: "15 min" must not match the range "1-5 min".
+    return r"[\s-]+".join(
+        r"(?:-\s*)?".join(map(re.escape, re.findall(r"\d+|.", word))) for word in words
+    )
 
 
 def _words_and_numbers(text: str) -> str:
