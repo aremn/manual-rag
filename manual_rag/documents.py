@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 SUFFIXES = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md")
-_TYPESET = re.compile(r"[\u2010\u2011\u2013\u2212ﬀﬁﬂﬃﬄ]")
+_DASHES = "\u2010\u2011\u2013\u2212"
+_TYPESET = re.compile(f"[{_DASHES}ﬀﬁﬂﬃﬄ]")
 
 
 class DocumentAccessError(ValueError):
@@ -198,7 +199,7 @@ def _phrase(query: str) -> str:
 
 def _words_and_numbers(text: str) -> str:
     """Letters, digits, and the point and the minus that change a number: 1.5 is not 15."""
-    text = unicodedata.normalize("NFKC", text).casefold().replace("\N{MINUS SIGN}", "-")
+    text = re.sub(f"[{_DASHES}]", "-", unicodedata.normalize("NFKC", text).casefold())
     # Keep number boundaries even at either end of a quote: "500 ft" is not in "1500 ft".
     tokens = re.findall(r"(?:(?<![\w-])-)?\d+(?:[.,]\d+)*|[^\W\d_]+", text)
     return "".join(f" {token} " if token[-1].isdecimal() else token for token in tokens)

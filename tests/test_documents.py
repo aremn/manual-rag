@@ -195,6 +195,20 @@ def test_a_quote_with_another_number_is_not_accepted(tmp_path):
         assert not store.contains("a.txt", 1, quote)
 
 
+@pytest.mark.parametrize("dash", ["\u2010", "\u2011", "\u2013"])
+def test_quotes_distinguish_negative_numbers_from_ranges(tmp_path, dash):
+    document = Document()
+    document.add_paragraph(f"Minimum temperature: {dash}20 C. Wait 1{dash}5 min.")
+    document.save(tmp_path / "manual.docx")
+    store = DocumentStore(tmp_path)
+
+    assert store.contains("manual.docx", 1, "-20 C")
+    assert not store.contains("manual.docx", 1, "20 C")
+    assert store.contains("manual.docx", 1, "1-5 min")
+    assert not store.contains("manual.docx", 1, "-5")
+    assert not store.contains("manual.docx", 1, "15")
+
+
 @pytest.mark.parametrize("minus", ["-", "−"])
 def test_search_keeps_a_minus_inside_a_phrase(tmp_path, minus):
     (tmp_path / "a.txt").write_text("Temperature 11 C", encoding="utf-8")
