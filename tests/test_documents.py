@@ -112,7 +112,26 @@ def test_phrase_is_found_across_a_line_break(tmp_path):
     assert not store.search("fuelpolicy")
 
 
-@pytest.mark.parametrize("interval", ["1-5", "1-\n5"])
+@pytest.mark.parametrize(
+    ("plain", "typeset"),
+    [
+        ("-20 C", "−20 C"),
+        ("1-5 min", "1–5 min"),
+        ("pre-flight", "pre‑flight"),
+        ("pre-flight", "pre‐flight"),
+    ],
+)
+def test_phrase_matches_unicode_dashes_in_either_direction(tmp_path, plain, typeset):
+    (tmp_path / "plain.txt").write_text(plain, encoding="utf-8")
+    (tmp_path / "typeset.txt").write_text(typeset, encoding="utf-8")
+    store = DocumentStore(tmp_path)
+    for query in (plain, typeset):
+        assert [m.snippet for m in store.search(query, context=0)] == [plain, typeset]
+    assert store.read("typeset.txt", 1)[0].text == typeset
+    assert [m.path for m in store.search(plain, regex=True)] == ["plain.txt"]
+
+
+@pytest.mark.parametrize("interval", ["1-5", "1-\n5", "1–5"])
 def test_search_does_not_join_the_ends_of_a_numeric_range(tmp_path, interval):
     (tmp_path / "range.txt").write_text(f"Wait {interval} min", encoding="utf-8")
     (tmp_path / "exact.txt").write_text("Wait 15 min", encoding="utf-8")
@@ -155,10 +174,11 @@ def test_a_quote_with_another_number_is_not_accepted(tmp_path):
         assert not store.contains("a.txt", 1, quote)
 
 
-def test_search_keeps_a_minus_inside_a_phrase(tmp_path):
+@pytest.mark.parametrize("minus", ["-", "−"])
+def test_search_keeps_a_minus_inside_a_phrase(tmp_path, minus):
     (tmp_path / "a.txt").write_text("Temperature 11 C", encoding="utf-8")
     (tmp_path / "b.txt").write_text("Temperature\n-11 C", encoding="utf-8")
-    assert [m.path for m in DocumentStore(tmp_path).search("temperature -11 C")] == ["b.txt"]
+    assert [m.path for m in DocumentStore(tmp_path).search(f"temperature {minus}11 C")] == ["b.txt"]
 
 
 def test_an_empty_cell_keeps_the_next_ones_in_their_columns(tmp_path):

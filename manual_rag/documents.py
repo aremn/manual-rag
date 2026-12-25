@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 SUFFIXES = (".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md")
+_DASHES = re.compile(r"[\u2010\u2011\u2013\u2212]")
 
 
 class DocumentAccessError(ValueError):
@@ -72,7 +73,8 @@ class DocumentStore:
         matches: list[Match] = []
         for name in self.files():
             for page in self._load(self._resolve(name)):
-                found = pattern.search(page.text)
+                # One-for-one substitutions keep match offsets valid in the original text.
+                found = pattern.search(page.text if regex else _DASHES.sub("-", page.text))
                 if not found:
                     continue
                 start = max(0, found.start() - context)
@@ -165,6 +167,7 @@ def _pdf_pages(path: Path) -> list[str]:
 
 
 def _phrase(query: str) -> str:
+    query = _DASHES.sub("-", query)
     # Only between words: the hyphen of "-11" or "OM-" is part of the word.
     words = re.split(r"(?<=[^\s-])(?:\s+(?=-\d)|[\s-]+(?=[^\s-]))", query)
     # Keep consecutive digits together: "15 min" must not match the range "1-5 min".
