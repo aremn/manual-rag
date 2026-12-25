@@ -173,7 +173,9 @@ def _phrase(query: str) -> str:
 def _words_and_numbers(text: str) -> str:
     """Letters, digits, and the point and the minus that change a number: 1.5 is not 15."""
     text = unicodedata.normalize("NFKC", text).casefold().replace("\N{MINUS SIGN}", "-")
-    return "".join(re.findall(r"[^\W_]|(?<=\d)[.,](?=\d)|(?<![\w-])-(?=\d)", text))
+    # Keep number boundaries even at either end of a quote: "500 ft" is not in "1500 ft".
+    tokens = re.findall(r"(?:(?<![\w-])-)?\d+(?:[.,]\d+)*|[^\W\d_]+", text)
+    return "".join(f" {token} " if token[-1].isdecimal() else token for token in tokens)
 
 
 def _blocks(document) -> Iterator[str]:

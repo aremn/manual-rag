@@ -146,6 +146,21 @@ def test_broken_search_is_not_read_as_a_request_to_list_documents():
 WRONG_PAGE = {**ANSWER, "citations": [{**ANSWER["citations"][0], "page": 3}]}
 
 
+def test_react_rejects_a_quote_that_drops_a_leading_digit(tmp_path):
+    (tmp_path / "limits.txt").write_text("Minimum altitude: 1500 ft", encoding="utf-8")
+
+    def submit(value):
+        citation = {"path": "limits.txt", "page": 1, "quote": value}
+        return tool_call("submit_answer", {"answer": value, "citations": [citation]})
+
+    client = FakeClient(submit("500 ft"), submit("1500 ft"))
+    result = react_agent.answer(
+        "Minimum altitude?", DocumentStore(tmp_path), client=client, model="test"
+    )
+    assert result.answer == "1500 ft"
+    assert "not on page 1" in client.requests[1][-1]["content"]
+
+
 def test_react_answer_with_a_quote_from_another_page_is_sent_back(store):
     client = FakeClient(tool_call("submit_answer", WRONG_PAGE), tool_call("submit_answer", ANSWER))
     result = react_agent.answer("?", store, client=client, model="test")

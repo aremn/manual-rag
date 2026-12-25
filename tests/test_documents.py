@@ -122,9 +122,9 @@ def test_quote_is_compared_without_layout(store):
 def test_a_quote_with_another_number_is_not_accepted(tmp_path):
     (tmp_path / "a.txt").write_text("Fuel: 1.5 kg at\n-11 C, \N{MINUS SIGN}20 C", encoding="utf-8")
     store = DocumentStore(tmp_path)
-    for quote in ("fuel 1.5 kg", "1.5 kg at -11 C", "11 C, -20 C"):
+    for quote in ("fuel 1.5 kg", "1.5 kg at -11 C", "-11 C, -20 C"):
         assert store.contains("a.txt", 1, quote)
-    for quote in ("Fuel: 15 kg", "1.5 kg at 11 C"):
+    for quote in ("Fuel: 15 kg", "1.5 kg at 11 C", "11 C, -20 C", "Fuel: 1", "5 kg"):
         assert not store.contains("a.txt", 1, quote)
 
 
